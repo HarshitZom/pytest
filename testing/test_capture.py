@@ -1580,3 +1580,40 @@ def test_logging_while_collecting(testdir):
     )
     result.stdout.no_fnmatch_line("*Captured stderr call*")
     result.stdout.no_fnmatch_line("*during collection*")
+
+
+def test_capfd_preserves_carriage_return(capfd):
+    """Ensure that capfd preserves carriage return characters."""
+    print("test\r", end="")
+    out, err = capfd.readouterr()
+    assert out == "test\r"
+
+
+def test_capsys_preserves_carriage_return(capsys):
+    """Ensure that capsys preserves carriage return characters."""
+    print("test\r", end="")
+    out, err = capsys.readouterr()
+    assert out == "test\r"
+
+
+def test_capfdbinary_preserves_carriage_return(capfdbinary):
+    """Ensure that capfdbinary preserves carriage return characters."""
+    sys.stdout.buffer.write(b"test\r")
+    sys.stdout.buffer.flush()
+    out, err = capfdbinary.readouterr()
+    assert out == b"test\r"
+
+
+def test_capsysbinary_preserves_carriage_return(capsysbinary):
+    """Ensure that capsysbinary preserves carriage return characters."""
+    sys.stdout.buffer.write(b"test\r")
+    sys.stdout.buffer.flush()
+    out, err = capsysbinary.readouterr()
+    assert out == b"test\r"
+
+
+def test_capfd_preserves_mixed_newlines(capfd):
+    """Ensure that capfd preserves all newline variations."""
+    print("line1\nline2\rline3\r\nline4", end="")
+    out, err = capfd.readouterr()
+    assert out == "line1\nline2\rline3\r\nline4"
