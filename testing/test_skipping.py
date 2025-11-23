@@ -1205,3 +1205,41 @@ def test_relpath_rootdir(testdir):
     result.stdout.fnmatch_lines(
         ["SKIPPED [[]1[]] tests/test_1.py:2: unconditional skip"]
     )
+
+
+def test_skip_location_with_runxfail(testdir):
+    """Test that --runxfail doesn't break skip location reporting."""
+    testdir.makepyfile(
+        """
+        import pytest
+        @pytest.mark.skip
+        def test_skip_location():
+            assert 0
+        """
+    )
+    result = testdir.runpytest("-rs", "--runxfail")
+    # Should report location as the test itself, not skipping.py
+    result.stdout.fnmatch_lines(
+        ["SKIPPED [[]1[]] test_skip_location_with_runxfail.py:3: unconditional skip"]
+    )
+    # Make sure it doesn't report skipping.py location
+    assert "skipping.py" not in result.stdout.str()
+
+
+def test_skipif_location_with_runxfail(testdir):
+    """Test that --runxfail doesn't break skipif location reporting."""
+    testdir.makepyfile(
+        """
+        import pytest
+        @pytest.mark.skipif(True, reason="condition is true")
+        def test_skipif_location():
+            assert 0
+        """
+    )
+    result = testdir.runpytest("-rs", "--runxfail")
+    # Should report location as the test itself, not skipping.py
+    result.stdout.fnmatch_lines(
+        ["SKIPPED [[]1[]] test_skipif_location_with_runxfail.py:3: condition is true"]
+    )
+    # Make sure it doesn't report skipping.py location
+    assert "skipping.py" not in result.stdout.str()
