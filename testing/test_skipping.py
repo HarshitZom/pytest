@@ -544,6 +544,39 @@ class TestXFail:
         result.stdout.fnmatch_lines(["*1 failed*" if strict else "*1 xpassed*"])
         assert result.ret == (1 if strict else 0)
 
+    def test_dynamic_xfail_no_run(self, testdir):
+        """Test dynamically adding xfail marker in test body"""
+        item = testdir.getitem(
+            """
+            import pytest
+            def test_func(request):
+                mark = pytest.mark.xfail(reason="xfail")
+                request.node.add_marker(mark)
+                assert 0
+        """
+        )
+        reports = runtestprotocol(item, log=False)
+        assert len(reports) == 3
+        callreport = reports[1]
+        assert callreport.skipped
+        assert callreport.wasxfail == "xfail"
+
+    def test_dynamic_xfail_set_during_test(self, testdir):
+        """Test xfail marker added during test execution is respected"""
+        p = testdir.makepyfile(
+            """
+            import pytest
+            def test_dynamic_xfail(request):
+                mark = pytest.mark.xfail(reason="dynamically added")
+                request.node.add_marker(mark)
+                assert 0
+        """
+        )
+        result = testdir.runpytest(p, "-rxs")
+        result.stdout.fnmatch_lines(["*XFAIL*dynamically added*"])
+        result.stdout.fnmatch_lines(["*1 xfailed*"])
+        assert result.ret == 0
+
 
 class TestXFailwithSetupTeardown:
     def test_failing_setup_issue9(self, testdir):
