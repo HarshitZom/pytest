@@ -711,6 +711,28 @@ class Test_genitems:
         assert s.endswith("test_example_items1.testone")
         print(s)
 
+    def test_getmodpath_parametrized_with_bracket_in_value(self, testdir):
+        """
+        Test that getmodpath preserves parameter values that contain '.[' sequence.
+        Regression test: Previously, '..[' in parameter values was incorrectly
+        replaced with '.[' due to overly broad string replacement.
+        """
+        p = testdir.makepyfile(
+            """
+            import pytest
+
+            @pytest.mark.parametrize("a", ["..["])
+            def test_boo(a):
+                pass
+        """
+        )
+        items, reprec = testdir.inline_genitems(p)
+        assert len(items) == 1
+        # The parameter value should be preserved exactly
+        assert items[0].getmodpath() == r"test_boo[..[" + "]"
+        # Also verify the full location/headline
+        assert items[0].location[2] == r"test_boo[..[" + "]"
+
     def test_class_and_functions_discovery_using_glob(self, testdir):
         """
         tests that python_classes and python_functions config options work
