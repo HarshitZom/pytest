@@ -343,4 +343,17 @@ def unique_path(path):
 
     This is needed only for ``py.path.local``; ``pathlib.Path`` handles this
     natively with ``resolve()``."""
-    return type(path)(normcase(str(path.realpath())))
+    # Get the real path first (resolves symlinks)
+    real_path = path.realpath()
+
+    # On Windows, we need to resolve to the actual case from the filesystem
+    # to avoid issues with imports, but we use realpath() which already
+    # does this on Windows through GetFinalPathNameByHandle.
+    # We should NOT use normcase() as it converts to lowercase which breaks
+    # Python's import system when directory names differ only in case.
+    if sys.platform.startswith("win"):
+        # Just use realpath() which preserves the actual filesystem case
+        return real_path
+    else:
+        # On Unix-like systems, use normcase for consistency
+        return type(path)(normcase(str(real_path)))

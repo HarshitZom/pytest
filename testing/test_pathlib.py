@@ -8,6 +8,7 @@ from _pytest.pathlib import fnmatch_ex
 from _pytest.pathlib import get_lock_path
 from _pytest.pathlib import maybe_delete_a_numbered_dir
 from _pytest.pathlib import Path
+from _pytest.pathlib import unique_path
 
 
 class TestPort:
@@ -89,3 +90,29 @@ def test_access_denied_during_cleanup(tmp_path, monkeypatch):
     lock_path = get_lock_path(path)
     maybe_delete_a_numbered_dir(path)
     assert not lock_path.is_file()
+
+
+def test_unique_path_preserves_case_on_windows(tmp_path):
+    """Test that unique_path preserves the actual case from filesystem on Windows (#5792)."""
+    if sys.platform != "win32":
+        pytest.skip("test is only relevant on Windows")
+
+    # Create a directory with mixed case
+    test_dir = tmp_path / "TestDir"
+    test_dir.mkdir()
+    test_file = test_dir / "TestFile.py"
+    test_file.write_text("# test file")
+
+    # Create a py.path.local object pointing to the file
+    py_path = py.path.local(str(test_file))
+
+    # unique_path should return the path with actual filesystem case
+    result = unique_path(py_path)
+
+    # The result should be a real path (not lowercased)
+    result_str = str(result)
+
+    # On Windows, realpath() should preserve case, so the path
+    # should not be all lowercase (which would be the case if normcase was applied)
+    # Since we're creating TestDir/TestFile.py, at least one capital letter should remain
+    assert result_str != result_str.lower(), "Path was incorrectly lowercased"
