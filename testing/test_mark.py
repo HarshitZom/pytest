@@ -1109,3 +1109,72 @@ def test_marker_expr_eval_failure_handling(pytester: Pytester, expr) -> None:
     result = pytester.runpytest(foo, "-m", expr)
     result.stderr.fnmatch_lines([expected])
     assert result.ret == ExitCode.USAGE_ERROR
+
+
+def test_mark_from_multiple_base_classes(pytester: Pytester) -> None:
+    """Test that marks are collected from all base classes in MRO."""
+    test_file = pytester.makepyfile(
+        """
+        import pytest
+
+        @pytest.mark.foo
+        class Base1:
+            pass
+
+        @pytest.mark.bar
+        class Base2:
+            pass
+
+        @pytest.mark.baz
+        class TestMultipleInheritance(Base1, Base2):
+            def test_marks_from_all_bases(self, request):
+                # Collect all marker names
+                marker_names = {mark.name for mark in request.node.iter_markers()}
+                # Should have all three markers: foo from Base1, bar from Base2, and baz from TestMultipleInheritance
+                assert 'foo' in marker_names, f"Missing 'foo' marker from Base1. Found: {marker_names}"
+                assert 'bar' in marker_names, f"Missing 'bar' marker from Base2. Found: {marker_names}"
+                assert 'baz' in marker_names, f"Missing 'baz' marker from test class. Found: {marker_names}"
+        """
+    )
+    result = pytester.runpytest(test_file, "-v")
+    result.assert_outcomes(passed=1)
+
+
+def test_mark_from_multiple_base_classes_with_filtering(pytester: Pytester) -> None:
+    """Test that marks from multiple base classes work with -m filtering."""
+    test_file = pytester.makepyfile(
+        """
+        import pytest
+
+        @pytest.mark.foo
+        class Base1:
+            pass
+
+        @pytest.mark.bar
+        class Base2:
+            pass
+
+        class TestWithBase1(Base1):
+            def test_has_foo(self):
+                pass
+
+        class TestWithBase2(Base2):
+            def test_has_bar(self):
+                pass
+
+        class TestWithBothBases(Base1, Base2):
+            def test_has_both(self):
+                pass
+        """
+    )
+    # Test filtering by foo marker - should match TestWithBase1 and TestWithBothBases
+    result = pytester.runpytest(test_file, "-v", "-m", "foo")
+    result.assert_outcomes(passed=2)
+
+    # Test filtering by bar marker - should match TestWithBase2 and TestWithBothBases
+    result = pytester.runpytest(test_file, "-v", "-m", "bar")
+    result.assert_outcomes(passed=2)
+
+    # Test filtering by both markers - should match only TestWithBothBases
+    result = pytester.runpytest(test_file, "-v", "-m", "foo and bar")
+    result.assert_outcomes(passed=1)

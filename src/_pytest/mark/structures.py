@@ -355,11 +355,49 @@ class MarkDecorator:
         return self.with_args(*args, **kwargs)
 
 
-def get_unpacked_marks(obj: object) -> Iterable[Mark]:
-    """Obtain the unpacked marks that are stored on an object."""
-    mark_list = getattr(obj, "pytestmark", [])
+def _get_unpacked_marks_from_obj_only(obj: object) -> Iterable[Mark]:
+    """Get marks that are stored directly on an object, not inherited.
+
+    This is an internal helper used by store_mark to avoid duplicating
+    inherited marks when adding a new mark to an object.
+    """
+    # Access marks directly from the object's __dict__ if it's a class
+    # to avoid getting inherited marks
+    if isinstance(obj, type):
+        mark_list = obj.__dict__.get("pytestmark", [])
+    else:
+        mark_list = getattr(obj, "pytestmark", [])
+
     if not isinstance(mark_list, list):
         mark_list = [mark_list]
+
+    return normalize_mark_list(mark_list)
+
+
+def get_unpacked_marks(obj: object) -> Iterable[Mark]:
+    """Obtain the unpacked marks that are stored on an object.
+
+    For classes, this walks the MRO (Method Resolution Order) to collect
+    marks from all base classes, not just the first one with pytestmark.
+    """
+    # If obj is a class, collect marks from all base classes in MRO
+    if isinstance(obj, type):
+        mark_list = []
+        # Iterate through the MRO and collect pytestmark from each class's __dict__
+        # Using __dict__ directly ensures we get marks defined on each specific class
+        # without Python's normal attribute lookup that stops at the first match
+        for base in obj.__mro__:
+            if "pytestmark" in base.__dict__:
+                base_marks = base.__dict__["pytestmark"]
+                if not isinstance(base_marks, list):
+                    base_marks = [base_marks]
+                mark_list.extend(base_marks)
+    else:
+        # For non-class objects, use standard attribute access
+        mark_list = getattr(obj, "pytestmark", [])
+        if not isinstance(mark_list, list):
+            mark_list = [mark_list]
+
     return normalize_mark_list(mark_list)
 
 
@@ -388,7 +426,8 @@ def store_mark(obj, mark: Mark) -> None:
     assert isinstance(mark, Mark), mark
     # Always reassign name to avoid updating pytestmark in a reference that
     # was only borrowed.
-    obj.pytestmark = [*get_unpacked_marks(obj), mark]
+    # Use _get_unpacked_marks_from_obj_only to avoid duplicating inherited marks
+    obj.pytestmark = [*_get_unpacked_marks_from_obj_only(obj), mark]
 
 
 # Typing for builtin pytest marks. This is cheating; it gives builtin marks
