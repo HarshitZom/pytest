@@ -447,6 +447,15 @@ class EncodedFile(object):
         """Ensure that file.name is a string."""
         return repr(self.buffer)
 
+    @property
+    def mode(self):
+        """Ensure that file.mode does not include 'b' for binary."""
+        # This is a text wrapper, so the mode should reflect text mode
+        # even if the underlying buffer is in binary mode
+        mode = getattr(self.buffer, "mode", "r+")
+        # Remove 'b' from mode since we're a text wrapper
+        return mode.replace("b", "")
+
     def __getattr__(self, name):
         return getattr(object.__getattribute__(self, "buffer"), name)
 

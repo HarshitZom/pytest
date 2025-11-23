@@ -1461,6 +1461,38 @@ def test_pickling_and_unpickling_encoded_file():
     pickle.loads(ef_as_str)
 
 
+def test_encoded_file_mode_not_binary():
+    """EncodedFile.mode should not contain 'b' since it only accepts text."""
+    import io
+
+    # Create a binary buffer with mode 'rb+'
+    buffer = io.BytesIO()
+    buffer.mode = "rb+"
+
+    ef = capture.EncodedFile(buffer, "utf-8")
+    # The mode should not contain 'b' since EncodedFile is a text wrapper
+    assert "b" not in ef.mode
+    assert ef.mode == "r+"
+
+
+def test_encoded_file_write_reject_bytes_py3():
+    """EncodedFile.write() should reject bytes on Python 3."""
+    import io
+
+    if not _PY3:
+        pytest.skip("Test is for Python 3 only")
+
+    buffer = io.BytesIO()
+    ef = capture.EncodedFile(buffer, "utf-8")
+
+    # Writing text should work
+    ef.write(u"hello")
+
+    # Writing bytes should raise TypeError
+    with pytest.raises(TypeError, match="write\\(\\) argument must be str"):
+        ef.write(b"bytes")
+
+
 def test_global_capture_with_live_logging(testdir):
     # Issue 3819
     # capture should work with live cli logging
