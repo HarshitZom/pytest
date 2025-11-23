@@ -68,9 +68,30 @@ def num_mock_patch_args(function):
     if any(mock_modules):
         sentinels = [m.DEFAULT for m in mock_modules if m is not None]
         return len(
-            [p for p in patchings if not p.attribute_name and p.new in sentinels]
+            [
+                p
+                for p in patchings
+                if not p.attribute_name and _is_mock_sentinel(p.new, sentinels)
+            ]
         )
     return len(patchings)
+
+
+def _is_mock_sentinel(value, sentinels):
+    """Check if value is a mock sentinel, handling objects with ambiguous truth values.
+
+    This function uses identity comparison (is) instead of membership checking (in)
+    to avoid issues with objects like numpy arrays that return arrays of booleans
+    from comparison operations, which cannot be evaluated in a boolean context.
+    """
+    try:
+        return any(value is sentinel for sentinel in sentinels)
+    except (ValueError, TypeError):
+        # In case any() fails for some reason, fall back to explicit iteration
+        for sentinel in sentinels:
+            if value is sentinel:
+                return True
+        return False
 
 
 def getfuncargnames(function, is_method=False, cls=None):

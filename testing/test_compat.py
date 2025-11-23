@@ -147,3 +147,49 @@ def test_safe_isclass():
             assert False, "Should be ignored"
 
     assert safe_isclass(CrappyClass()) is False
+
+
+def test_num_mock_patch_args_with_array():
+    """Test that num_mock_patch_args handles array-like objects in patch.new
+
+    This is a regression test for issue where using numpy arrays or other
+    array-like objects as patch.new would cause a ValueError during test
+    collection due to ambiguous truth value when checking membership in sentinels.
+    """
+    from unittest.mock import patch
+    from _pytest.compat import num_mock_patch_args
+
+    # Create a mock array-like object that mimics numpy array behavior
+    class MockArray:
+        """Mock array class that mimics numpy array __eq__ returning array of bools"""
+        def __init__(self, values):
+            self.values = values
+
+        def __eq__(self, other):
+            # Mimic numpy behavior: comparison returns array-like object
+            # that cannot be used in boolean context
+            class BoolArray(list):
+                def __bool__(self):
+                    raise ValueError(
+                        "The truth value of an array with more than one element "
+                        "is ambiguous. Use a.any() or a.all()"
+                    )
+
+            if isinstance(other, (list, tuple)):
+                result = BoolArray(
+                    [v == other[i] if i < len(other) else False
+                     for i, v in enumerate(self.values)]
+                )
+            else:
+                result = BoolArray([v == other for v in self.values])
+            return result
+
+    # Test with array-like object as patch.new
+    @patch(target='sys.path', new=MockArray([-5.5, 3.0]))
+    def dummy_function():
+        pass
+
+    # This should not raise ValueError about ambiguous truth value
+    result = num_mock_patch_args(dummy_function)
+    # Should return 0 because new is not DEFAULT sentinel
+    assert result == 0
