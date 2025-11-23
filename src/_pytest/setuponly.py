@@ -1,5 +1,7 @@
 import pytest
 
+from _pytest._io.saferepr import saferepr
+
 
 def pytest_addoption(parser):
     group = parser.getgroup("debugconfig")
@@ -66,7 +68,14 @@ def _show_fixture_action(fixturedef, msg):
             tw.write(" (fixtures used: {})".format(", ".join(deps)))
 
     if hasattr(fixturedef, "cached_param"):
-        tw.write("[{}]".format(fixturedef.cached_param))
+        # When fixtures have IDs (from the ids parameter or callable), cached_param
+        # will be a string. When they don't have IDs, cached_param is the raw parameter
+        # value, which could be any type (including bytes). Use saferepr() for non-string
+        # values to avoid BytesWarning when -bb is enabled.
+        if isinstance(fixturedef.cached_param, str):
+            tw.write("[{}]".format(fixturedef.cached_param))
+        else:
+            tw.write("[{}]".format(saferepr(fixturedef.cached_param)))
 
     tw.flush()
 
