@@ -129,7 +129,7 @@ class Scanner:
 
 def expression(s: Scanner) -> ast.Expression:
     if s.accept(TokenType.EOF):
-        ret = ast.NameConstant(False)  # type: ast.expr
+        ret = ast.Constant(False)  # type: ast.expr
     else:
         ret = expr(s)
         s.accept(TokenType.EOF, reject=True)
@@ -161,7 +161,13 @@ def not_expr(s: Scanner) -> ast.expr:
         return ret
     ident = s.accept(TokenType.IDENT)
     if ident:
-        return ast.Name(ident.value, ast.Load())
+        # In Python 3.8+, ast.Name() cannot represent "True", "False", or "None" identifiers.
+        # Workaround: prepend an underscore to make them valid identifiers in the AST.
+        # The MatcherAdapter will handle the mapping back to the original identifier.
+        name = ident.value
+        if name in ("True", "False", "None"):
+            name = "_" + name
+        return ast.Name(name, ast.Load())
     s.reject((TokenType.NOT, TokenType.LPAREN, TokenType.IDENT))
 
 
@@ -172,6 +178,10 @@ class MatcherAdapter(Mapping[str, bool]):
         self.matcher = matcher
 
     def __getitem__(self, key: str) -> bool:
+        # Handle the workaround for "True", "False", "None" identifiers
+        # which are prefixed with underscore in the AST (see not_expr function).
+        if key.startswith("_") and key[1:] in ("True", "False", "None"):
+            key = key[1:]
         return self.matcher(key)
 
     def __iter__(self) -> Iterator[str]:
