@@ -177,8 +177,21 @@ def pytest_collect_file(path, parent):
     ext = path.ext
     if ext == ".py":
         if not parent.session.isinitpath(path):
-            if not path_matches_patterns(
-                path, parent.config.getini("python_files") + ["__init__.py"]
+            # For __init__.py files, check if they should be collected.
+            # We special-case __init__.py to allow packages to contain tests,
+            # but only if the directory contains test files.
+            if path.basename == "__init__.py":
+                # Check if the directory contains any files matching python_files patterns
+                patterns = parent.config.getini("python_files")
+                for sibling in path.dirpath().listdir():
+                    if sibling.check(file=1) and path_matches_patterns(sibling, patterns):
+                        # Directory has test files, allow __init__.py to be collected
+                        break
+                else:
+                    # No test files found, skip this __init__.py
+                    return
+            elif not path_matches_patterns(
+                path, parent.config.getini("python_files")
             ):
                 return
         ihook = parent.session.gethookproxy(path)
@@ -642,9 +655,11 @@ class Package(Module):
         self._mount_obj_if_needed()
         this_path = self.fspath.dirpath()
         init_module = this_path.join("__init__.py")
-        if init_module.check(file=1) and path_matches_patterns(
-            init_module, self.config.getini("python_files")
-        ):
+        # Always collect the package's __init__.py as a Module to allow
+        # tests to be defined there (e.g., marked with @pytest.mark.skip).
+        # Since the Package itself represents the __init__.py file, we just
+        # need to yield a Module for it.
+        if init_module.check(file=1) and init_module == self.fspath:
             yield Module(init_module, self)
         pkg_prefixes = set()
         for path in this_path.visit(rec=self._recurse, bf=True, sort=True):
