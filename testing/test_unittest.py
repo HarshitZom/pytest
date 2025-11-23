@@ -1438,3 +1438,26 @@ def test_do_cleanups_on_teardown_failure(pytester: Pytester) -> None:
     passed, skipped, failed = reprec.countoutcomes()
     assert failed == 2
     assert passed == 1
+
+
+def test_unittest_setup_fixtures_are_private(pytester: Pytester) -> None:
+    """Unittest fixtures like setUpClass should be private (start with underscore)."""
+    pytester.makepyfile(
+        """
+        import unittest
+        class Tests(unittest.TestCase):
+            @classmethod
+            def setUpClass(cls):
+                pass
+
+            def test_1(self):
+                pass
+    """
+    )
+    result = pytester.runpytest("--fixtures")
+    # Without verbose flag, unittest fixtures should be hidden (they start with _)
+    result.stdout.no_fnmatch_line("*_unittest_setUpClass_fixture*")
+
+    # With verbose flag, they should be shown
+    result = pytester.runpytest("--fixtures", "-v")
+    result.stdout.fnmatch_lines(["*_unittest_setUpClass_fixture*"])
