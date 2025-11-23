@@ -151,6 +151,32 @@ def test_clear(caplog):
     assert not caplog.text
 
 
+def test_clear_and_get_records_consistency(caplog):
+    """Test that get_records() stays in sync with records after clear()."""
+    caplog.set_level(logging.INFO)
+
+    # Initially, both should be empty
+    assert caplog.get_records("call") == caplog.records
+    assert len(caplog.records) == 0
+
+    # Add a log record
+    logger.info("test message")
+    assert caplog.get_records("call") == caplog.records
+    assert len(caplog.records) == 1
+
+    # After clear(), both should be empty
+    caplog.clear()
+    assert caplog.get_records("call") == caplog.records
+    assert len(caplog.records) == 0
+    assert len(caplog.get_records("call")) == 0
+
+    # After clear(), new logs should appear in both
+    logger.info("second message")
+    assert caplog.get_records("call") == caplog.records
+    assert len(caplog.records) == 1
+    assert len(caplog.get_records("call")) == 1
+
+
 @pytest.fixture
 def logging_during_setup_and_teardown(caplog):
     caplog.set_level("INFO")
