@@ -311,3 +311,67 @@ class TestHooks:
             _ = pytestconfig.hook.pytest_report_from_serializable(
                 config=pytestconfig, data=data
             )
+
+    def test_chained_exception_with_cause(self, testdir):
+        """Test that chained exceptions using 'from' are serialized correctly."""
+        reprec = testdir.inline_runsource(
+            """
+            def test_chained():
+                try:
+                    raise ValueError("original")
+                except Exception as e:
+                    raise RuntimeError("chained") from e
+            """
+        )
+        reports = reprec.getreports("pytest_runtest_logreport")
+        assert len(reports) == 3
+        rep = reports[1]  # The call report
+        assert rep.outcome == "failed"
+
+        # Check that the original report contains both exceptions
+        longrepr_text = str(rep.longrepr)
+        assert "ValueError: original" in longrepr_text
+        assert "RuntimeError: chained" in longrepr_text
+        assert "direct cause" in longrepr_text
+
+        # Serialize and deserialize
+        d = rep._to_json()
+        a = TestReport._from_json(d)
+
+        # Check that deserialized report contains both exceptions
+        deserialized_text = str(a.longrepr)
+        assert "ValueError: original" in deserialized_text
+        assert "RuntimeError: chained" in deserialized_text
+        assert "direct cause" in deserialized_text
+
+    def test_chained_exception_without_cause(self, testdir):
+        """Test that implicit exception chains are serialized correctly."""
+        reprec = testdir.inline_runsource(
+            """
+            def test_chained():
+                try:
+                    raise ValueError("original")
+                except Exception:
+                    raise RuntimeError("chained")
+            """
+        )
+        reports = reprec.getreports("pytest_runtest_logreport")
+        assert len(reports) == 3
+        rep = reports[1]  # The call report
+        assert rep.outcome == "failed"
+
+        # Check that the original report contains both exceptions
+        longrepr_text = str(rep.longrepr)
+        assert "ValueError: original" in longrepr_text
+        assert "RuntimeError: chained" in longrepr_text
+        assert "During handling" in longrepr_text
+
+        # Serialize and deserialize
+        d = rep._to_json()
+        a = TestReport._from_json(d)
+
+        # Check that deserialized report contains both exceptions
+        deserialized_text = str(a.longrepr)
+        assert "ValueError: original" in deserialized_text
+        assert "RuntimeError: chained" in deserialized_text
+        assert "During handling" in deserialized_text
