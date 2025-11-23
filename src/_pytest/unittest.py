@@ -316,9 +316,12 @@ class TestCaseFunction(Function):
             # Arguably we could always postpone tearDown(), but this changes the moment where the
             # TestCase instance interacts with the results object, so better to only do it
             # when absolutely needed.
+            # If the test method or class is skipped, don't postpone tearDown.
             if self.config.getoption("usepdb") and not _is_skipped(self.obj):
-                self._explicit_tearDown = self._testcase.tearDown
-                setattr(self._testcase, "tearDown", lambda *args: None)
+                assert self.parent is not None
+                if not _is_skipped(self.parent.obj):
+                    self._explicit_tearDown = self._testcase.tearDown
+                    setattr(self._testcase, "tearDown", lambda *args: None)
 
             # We need to update the actual bound method with self.obj, because
             # wrap_pytest_function_for_tracing replaces self.obj by a wrapper.

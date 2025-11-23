@@ -1,0 +1,1 @@
+Fixed :meth:`unittest.TestCase.tearDown` being executed for classes marked with :func:`unittest.skip` when running with ``--pdb``.
