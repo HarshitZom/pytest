@@ -1193,6 +1193,45 @@ def test_pdb_teardown_called(testdir, monkeypatch):
     ]
 
 
+def test_pdb_teardown_not_called_for_skipped(testdir, monkeypatch):
+    """Ensure tearDown() is not called for skipped tests when --pdb is given.
+
+    This is a regression test for issue where skipped unittest tests would have
+    their tearDown() method called when --pdb flag was used.
+    """
+    teardowns = []
+    monkeypatch.setattr(
+        pytest, "test_pdb_teardown_skipped_teardowns", teardowns, raising=False
+    )
+
+    testdir.makepyfile(
+        """
+        import unittest
+        import pytest
+
+        class MyTestCase(unittest.TestCase):
+
+            def tearDown(self):
+                pytest.test_pdb_teardown_skipped_teardowns.append(self.id())
+
+            @unittest.skip("hello")
+            def test_skipped(self):
+                pass
+
+            @unittest.skipIf(True, "condition")
+            def test_skipped_if(self):
+                pass
+
+            def test_normal(self):
+                pass
+    """
+    )
+    result = testdir.runpytest_inprocess("--pdb")
+    result.stdout.fnmatch_lines(["* 1 passed, 2 skipped in *"])
+    # tearDown should only be called for the non-skipped test
+    assert teardowns == ["test_pdb_teardown_not_called_for_skipped.MyTestCase.test_normal"]
+
+
 def test_async_support(testdir):
     pytest.importorskip("unittest.async_case")
 
